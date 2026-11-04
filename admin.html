@@ -78,6 +78,8 @@ td input,td select{width:100%}
 .edf .full{grid-column:1/-1}
 .loglist{margin:0;padding-left:20px;font-size:13px}
 footer.credit{margin-top:28px;padding:14px 0 18px;border-top:3px solid var(--gold);background:var(--brand);color:#C9D4F2;font-size:13px;text-align:center}footer.credit b{color:var(--gold);font-weight:600}
+.lbl{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}.lbl .muted{font-weight:400;font-size:12.5px}
+ul.diff{margin:6px 0;padding-left:20px;font-size:13px;max-height:260px;overflow:auto}
 </style>
 <link rel="icon" type="image/png" href="favicon.png">
 <script src="config.js"></script>
@@ -117,7 +119,11 @@ footer.credit{margin-top:28px;padding:14px 0 18px;border-top:3px solid var(--gol
       <div class="card">
         <div><h2>อัปโหลดไฟล์ตารางสอน</h2>
           <div class="hint">ใช้ไฟล์ T_ONE (.XLS) ที่ส่งออกจากโปรแกรมจัดตารางสอน ระบบจะแทนที่ตารางเดิมทั้งหมดเมื่อกดบันทึก</div></div>
+        <label class="lbl" for="tt-file">1. ไฟล์ตารางสอนครู (T_ONE)</label>
         <input type="file" id="tt-file" accept=".xls,.xlsx">
+        <label class="lbl" for="tt-sfile">2. ไฟล์ตารางเรียนรายห้อง (S_ONE) <span class="muted">ไม่บังคับ แต่แนะนำ</span></label>
+        <input type="file" id="tt-sfile" accept=".xls,.xlsx">
+        <div class="hint">S_ONE ใช้ตรวจเทียบกับ T_ONE และเติมช่องวิชาเลือก (เลือก 1–3, เลือกวิทย์, เลือกเสรี, พัฒนาศักยภาพ) ในตารางเรียนของแต่ละห้อง ถ้าอัปโหลดเฉพาะ S_ONE ระบบจะใช้ตารางสอนเดิมในระบบ</div>
         <div id="tt-preview"></div>
       </div>
     </section>
@@ -264,20 +270,48 @@ async function readRows(file){
 }
 
 /* ---------- ตารางสอน ---------- */
+let SPARSED = null;      // ผลอ่านไฟล์ S_ONE ที่รอบันทึก
 $('tt-file').addEventListener('change', async () => {
-  const f = $('tt-file').files[0]; if (!f) return;
-  const box = $('tt-preview'); box.innerHTML = '<span class="muted">กำลังอ่านไฟล์…</span>';
-  try {
-    const rows = await readRows(f);
-    PARSED = parseTOne(rows);
-  } catch (e) { box.innerHTML = `<div class="msg bad">อ่านไฟล์ไม่ได้: ${esc(e.message)}</div>`; PARSED = null; return; }
-  const P = PARSED, n = P.teachers.length;
+  const f = $('tt-file').files[0]; PARSED = null; if (!f) return renderTT();
+  $('tt-preview').innerHTML = '<span class="muted">กำลังอ่านไฟล์…</span>';
+  try { PARSED = parseTOne(await readRows(f)); }
+  catch (e) { $('tt-preview').innerHTML = `<div class="msg bad">อ่านไฟล์ T_ONE ไม่ได้: ${esc(e.message)}</div>`; return; }
+  renderTT();
+});
+$('tt-sfile').addEventListener('change', async () => {
+  const f = $('tt-sfile').files[0]; SPARSED = null; if (!f) return renderTT();
+  $('tt-preview').innerHTML = '<span class="muted">กำลังอ่านไฟล์…</span>';
+  try { SPARSED = parseSOne(await readRows(f)); }
+  catch (e) { $('tt-preview').innerHTML = `<div class="msg bad">อ่านไฟล์ S_ONE ไม่ได้: ${esc(e.message)}</div>`; return; }
+  renderTT();
+});
+function renderTT(){
+  const box = $('tt-preview');
+  const base = PARSED || (SPARSED && CUR && (CUR.teachers||[]).length ? {meta: CUR.meta, teachers: CUR.teachers, warnings: [], fromCur: true} : null);
+  if (!base) { box.innerHTML = SPARSED ? '<div class="msg warn">ยังไม่มีตารางสอนในระบบ กรุณาเลือกไฟล์ T_ONE ด้วย</div>' : ''; return; }
+  const P = base, n = P.teachers.length;
   const slots = P.teachers.reduce((a,t) => a + t.x.length, 0);
   const classes = new Set(); P.teachers.forEach(t => t.x.forEach(e => e.c && e.c.replace(/^(\d)\/(\d+)-(\d+)$/, (m,l,a,b)=>{ for(let i=+a;i<=+b;i++) classes.add(l+'/'+i); return ''; }) && /^\d\/\d+$/.test(e.c) && classes.add(e.c)));
   const depts = new Set(P.teachers.map(t => t.g));
   const curM = (CUR && CUR.meta) || {};
   const sameTerm = curM.term === P.meta.term && curM.year === P.meta.year;
+  // S_ONE
+  let S = null, sHTML = '';
+  if (SPARSED) {
+    const sOK = SPARSED.meta.term === P.meta.term && SPARSED.meta.year === P.meta.year;
+    const nc = Object.keys(SPARSED.classes).length;
+    if (!sOK) sHTML = `<div class="msg bad">ไฟล์ S_ONE เป็นภาคเรียน ${esc(SPARSED.meta.term)}/${esc(SPARSED.meta.year)} ไม่ตรงกับตารางสอน ${esc(P.meta.term)}/${esc(P.meta.year)} จะไม่ถูกใช้</div>`;
+    else {
+      S = buildSOneFill(SPARSED, P.teachers);
+      const fills = Object.values(S.fill.classes).reduce((a,g) => a + Object.keys(g).length, 0);
+      sHTML = `<div class="msg ${S.diff.length ? 'warn' : 'ok'}">S_ONE: ${nc} ห้อง · เติมช่องวิชาเลือก/กิจกรรม ${fills} ช่อง · ${S.diff.length ? `รหัสวิชาไม่ตรงกับ T_ONE ${S.diff.length} ช่อง (ระบบใช้ T_ONE เป็นหลัก)` : 'รหัสวิชาตรงกับ T_ONE ทุกช่อง'}</div>`
+        + (S.diff.length ? `<details><summary>ดูช่องที่ไม่ตรงกัน</summary><ul class="diff">${S.diff.slice(0,200).map(x => { const [d,p] = x.k.split('-').map(Number); return `<li>ม.${esc(x.c)} ${['จ.','อ.','พ.','พฤ.','ศ.'][d]} คาบ ${p+1}: S_ONE ${esc(x.sone)} · T_ONE ${esc(x.tone)}</li>`; }).join('')}</ul></details>` : '')
+        + (S.unmatched.length ? `<div class="msg warn">หาครูใน T_ONE ไม่เจอ: ${S.unmatched.map(esc).join(', ')}</div>` : '')
+        + SPARSED.warnings.map(w => `<div class="msg warn">${esc(w)}</div>`).join('');
+    }
+  }
   box.innerHTML = `
+    ${P.fromCur ? '<div class="msg">ใช้ตารางสอนที่อยู่ในระบบตอนนี้ (ไม่ได้เลือกไฟล์ T_ONE)</div>' : ''}
     <div class="stats">
       <div class="stat"><b>${esc(P.meta.term)}/${esc(P.meta.year)}</b><span>ภาคเรียน/ปีการศึกษา</span></div>
       <div class="stat"><b>${n}</b><span>ครู</span></div>
@@ -286,13 +320,18 @@ $('tt-file').addEventListener('change', async () => {
       <div class="stat"><b>${slots.toLocaleString()}</b><span>คาบทั้งหมด</span></div>
     </div>
     ${P.warnings.map(w => `<div class="msg warn">${esc(w)}</div>`).join('')}
-    ${CUR && (CUR.teachers||[]).length && !sameTerm ? `<div class="msg warn">ไฟล์นี้เป็นภาคเรียน ${esc(P.meta.term)}/${esc(P.meta.year)} แต่ตารางในระบบตอนนี้เป็น ${esc(curM.term)}/${esc(curM.year)} ตรวจสอบให้แน่ใจก่อนบันทึก</div>` : ''}
-    <div class="row"><button class="btn primary" id="tt-save" type="button" ${n ? '' : 'disabled'}>บันทึกแทนที่ตารางเดิม</button><span id="tt-msg"></span></div>`;
+    ${!P.fromCur && CUR && (CUR.teachers||[]).length && !sameTerm ? `<div class="msg warn">ไฟล์นี้เป็นภาคเรียน ${esc(P.meta.term)}/${esc(P.meta.year)} แต่ตารางในระบบตอนนี้เป็น ${esc(curM.term)}/${esc(curM.year)} ตรวจสอบให้แน่ใจก่อนบันทึก</div>` : ''}
+    ${sHTML}
+    ${!SPARSED ? '<div class="hint">ยังไม่ได้เลือกไฟล์ S_ONE ช่องวิชาเลือกจะใช้ข้อมูลเดิม (ถ้ามี)</div>' : ''}
+    <div class="row"><button class="btn primary" id="tt-save" type="button" ${n ? '' : 'disabled'}>${P.fromCur ? 'บันทึกข้อมูล S_ONE' : 'บันทึกแทนที่ตารางเดิม'}</button><span id="tt-msg"></span></div>`;
   $('tt-save').addEventListener('click', () => withBtn('tt-save', 'tt-msg', async () => {
-    await api({action:'saveTimetable', data:{meta:P.meta, teachers:P.teachers}});
+    const meta = {term: P.meta.term, year: P.meta.year, school: P.meta.school};
+    if (S) meta.sone = S.fill;
+    else if (P.fromCur || (curM.sone && sameTerm)) { if (curM.sone) meta.sone = curM.sone; }
+    await api({action:'saveTimetable', data:{meta, teachers: P.teachers}});
     await loadCurrent();
   }));
-});
+}
 
 /* ---------- ตารางสอบ ---------- */
 const LEVELS = ['1','2','3','4','5','6'];

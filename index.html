@@ -335,7 +335,10 @@ function tableHTML(cellFn, opt){
 }
 // รวมวิชาเดียวกัน (รหัสเดียวกัน) ที่อยู่คาบเดียวกันเป็นช่องเดียว เช่น สอนคู่ 2 คน
 // ---- เติมช่องว่างจากตาราง PDF (ใช้เฉพาะช่องที่ T_ONE ว่าง และภาคเรียนตรงกัน)
-const PDF = (DATA.pdf && DATA.pdf.term === DATA.meta.term && DATA.pdf.year === DATA.meta.year) ? DATA.pdf : null;
+// ใช้ไฟล์ตารางเรียนรายห้อง S_ONE ที่อัปโหลดพร้อม T_ONE ก่อน (ใหม่และตรงภาคเรียน) ถ้าไม่มีจึงใช้ข้อมูลจากตาราง PDF
+const FILLSRC = DATA.meta && DATA.meta.sone ? DATA.meta.sone : DATA.pdf;
+const PDF = (FILLSRC && FILLSRC.term === DATA.meta.term && FILLSRC.year === DATA.meta.year) ? FILLSRC : null;
+const FILL_FROM = PDF && PDF.source === 'S_ONE' ? 'ไฟล์ตารางเรียนรายห้อง (S_ONE)' : 'ตาราง PDF ของฝ่ายวิชาการ';
 const pdfC = (c,d,p) => PDF && PDF.classes[c] && PDF.classes[c][d+'-'+p];
 const pdfT = (id,d,p) => PDF && PDF.teachers[id] && PDF.teachers[id][d+'-'+p];
 function groupsAt(c,d,p,label){
@@ -345,7 +348,7 @@ function groupsAt(c,d,p,label){
     (kind === 'เสรี' ? (g === 'เสรี' || g === 'เสรี'+lv) : (levelOf(g) === lv && g.includes(kind))));
 }
 function pdfHTML(x, mode, c, d, p){
-  const tip = 'title="ช่องนี้ในไฟล์ T_ONE ว่าง ข้อมูลมาจากตาราง PDF ของฝ่ายวิชาการ"';
+  const tip = `title="ช่องนี้ในไฟล์ T_ONE ว่าง ข้อมูลมาจาก${FILL_FROM}"`;
   if (x.a){
     const gs = /^เลือก/.test(x.a) ? groupsAt(c,d,p,x.a) : [];
     const label = x.a.replace(/^เลือก\s*/, 'วิชาเลือก ').replace('พัฒนา ศักยภาพ','พัฒนาศักยภาพ');
@@ -463,7 +466,7 @@ function viewClass(){
     <div class="stats"><div class="stat"><b>${filled}</b><span>คาบเรียน/สัปดาห์</span></div><div class="stat"><b>${subj.size}</b><span>รายวิชา</span></div><div class="stat"><b>${teachers.size}</b><span>ครูผู้สอน</span></div></div></div>
     ${exportBar()}
     ${html}${legend()}
-    <p class="note">ตารางนี้กลับข้างมาจากตารางสอนครู ช่องลายทแยงเป็นกิจกรรมที่ครูส่วนใหญ่มีตรงกัน (ชุมนุม, ลูกเสือ–เนตรนารีของ ม.ต้น) ซึ่งระบบเติมให้เอง${PDF && !isGroup ? ' ช่องกรอบเส้นประคือช่องที่ไฟล์ T_ONE ว่าง ระบบเติมตามตาราง PDF ของฝ่ายวิชาการ (กด “ดูกลุ่ม” เพื่อดูวิชาเลือกในคาบนั้น)' : ''} ${isGroup ? '' : 'วิชาที่สอนเป็นกลุ่มสายวิทย์/ศิลป์หรือวิชาเสรีจะอยู่ในรายการ “กลุ่มเรียนอื่น” เพราะไฟล์ไม่ได้ระบุว่ากลุ่มนั้นมีห้องไหนบ้าง'}</p>`;
+    <p class="note">ตารางนี้กลับข้างมาจากตารางสอนครู ช่องลายทแยงเป็นกิจกรรมที่ครูส่วนใหญ่มีตรงกัน (ชุมนุม, ลูกเสือ–เนตรนารีของ ม.ต้น) ซึ่งระบบเติมให้เอง${PDF && !isGroup ? ' ช่องกรอบเส้นประคือช่องที่ไฟล์ T_ONE ว่าง ระบบเติมตาม' + FILL_FROM + ' (กด “ดูกลุ่ม” เพื่อดูวิชาเลือกในคาบนั้น)' : ''} ${isGroup ? '' : 'วิชาที่สอนเป็นกลุ่มสายวิทย์/ศิลป์หรือวิชาเสรีจะอยู่ในรายการ “กลุ่มเรียนอื่น” เพราะไฟล์ไม่ได้ระบุว่ากลุ่มนั้นมีห้องไหนบ้าง'}</p>`;
 }
 function panelRooms(){
   const items=[{grp:'ห้องเรียน'}]; let other=false;
