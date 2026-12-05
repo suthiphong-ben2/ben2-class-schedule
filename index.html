@@ -704,17 +704,17 @@ function showExportSheet(blob, name, imgURL){
     try { await navigator.share({files:[file], title:name}); } catch(e){ if (e.name!=='AbortError') location.href=url; }
   });
 }
-// ---- ส่งออกตารางสอบ: A4 แนวตั้ง 1 หน้าต่อ 1 ระดับชั้น (ยาวเกินหน้าจะขึ้นหน้าใหม่)
+// ---- ส่งออกตารางสอบ: A4 แนวนอน 1 หน้าต่อ 1 ระดับชั้น (ยาวเกินหน้าจะขึ้นหน้าใหม่)
 async function drawExamPages(){
   await Promise.all([`400 12px ${FB}`,`600 12px ${FB}`,`700 24px ${FD}`,`600 13px ${FD}`].map(f=>document.fonts.load(f).catch(()=>{})));
   const logo = await new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(null); im.src='logo.png'; });
-  const W=794, H=1123, K=2, M=40;
+  const W=1123, H=794, K=2, M=36;
   const INK='#14211E', MUTED='#5A6965', LINE='#C9D3CF', SUNK='#EEF2F0';
   const all = (DATA.exams||[]).filter(e => !S.el || S.el==='ทั้งหมด' || e.level===S.el);
   const levels = [...new Set(all.map(e=>e.level||''))].sort();
   const fmt = d => { try { return new Date(d+'T00:00:00').toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); } catch(_){ return d; } };
   const term = `ภาคเรียนที่ ${DATA.meta.term}/${DATA.meta.year}`;
-  const cols = [{k:'time',t:'เวลา',w:96},{k:'code',t:'รหัสวิชา',w:78},{k:'name',t:'รายวิชา',w:210},{k:'rooms',t:'ห้องสอบ',w:200},{k:'note',t:'หมายเหตุ',w:0}];
+  const cols = [{k:'time',t:'เวลา',w:120},{k:'code',t:'รหัสวิชา',w:100},{k:'name',t:'รายวิชา',w:330},{k:'rooms',t:'ห้องสอบ',w:320},{k:'note',t:'หมายเหตุ',w:0}];
   cols[4].w = W-2*M-cols.slice(0,4).reduce((a,c)=>a+c.w,0);
   const pages=[];
   let cv, ctx, y;
@@ -779,9 +779,9 @@ async function exportExam(kind, msg){
     else { saveBlob(b, file+'.png'); msg.textContent='บันทึกแล้ว'; }
   } else {
     await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
-    const pdf = new window.jspdf.jsPDF({orientation:'portrait', unit:'mm', format:'a4'});
+    const pdf = new window.jspdf.jsPDF({orientation:'landscape', unit:'mm', format:'a4'});
     let first='';
-    pages.forEach((p,i)=>{ if (i) pdf.addPage('a4','portrait'); const j=p.toDataURL('image/jpeg', .93); if(!i) first=j; pdf.addImage(j,'JPEG',0,0,210,297); });
+    pages.forEach((p,i)=>{ if (i) pdf.addPage('a4','landscape'); const j=p.toDataURL('image/jpeg', .93); if(!i) first=j; pdf.addImage(j,'JPEG',0,0,297,210); });
     if (IS_MOBILE) { showExportSheet(pdf.output('blob'), file+'.pdf', first); msg.textContent=''; }
     else { pdf.save(file+'.pdf'); msg.textContent='บันทึกแล้ว'; }
   }
