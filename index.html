@@ -157,6 +157,13 @@ header.top .wrap{align-items:center;flex-wrap:nowrap;gap:12px;padding-block:12px
 .xp-btns{display:flex;flex-wrap:wrap;gap:8px}.xp-btns .xbtn{flex:1 1 160px;justify-content:center;text-align:center;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
 .xbtn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}.xbtn.primary:hover{color:var(--accent-fg);filter:brightness(1.08)}
 .xp-hint{margin:0;font-size:12.5px;color:var(--muted);line-height:1.5}
+/* ตารางสอบ: ระบายสีแต่ละแถวตามกลุ่มสาระ เหมือนช่องในตารางเรียน */
+.ex{border-collapse:separate;border-spacing:0 5px}
+.ex tr.subj td{background:color-mix(in oklab,var(--h) var(--mix),var(--surface));border-bottom:0}
+.ex tr.subj td:first-child{border-radius:6px 0 0 6px;box-shadow:inset 4px 0 0 color-mix(in oklab,var(--h) var(--mix-strong),var(--fg))}
+.ex tr.subj td:last-child{border-radius:0 6px 6px 0}
+.ex td.code{font-family:var(--font-d);font-weight:600;color:color-mix(in oklab,var(--h) var(--mix-strong),var(--fg));white-space:nowrap}
+.ex td.sn{font-weight:500}
 footer.credit{margin-top:28px;padding:14px 0 18px;border-top:3px solid var(--gold);background:var(--brand);color:#C9D4F2;font-size:13px;text-align:center}footer.credit b{color:var(--gold);font-weight:600}
 </style>
 <link rel="icon" type="image/png" href="favicon.png">
@@ -522,7 +529,7 @@ function viewExam(){
   if (!(DATA.exams||[]).length) return head + `<div class="box"><div class="empty"><b>ยังไม่มีตารางสอบของภาคเรียนนี้</b><br>ฝ่ายวิชาการจะประกาศตารางสอบกลางภาคและปลายภาคที่หน้านี้</div></div>`;
   const byDate = new Map(); ex.forEach(e => { if(!byDate.has(e.date)) byDate.set(e.date,[]); byDate.get(e.date).push(e); });
   const fmt = d => { try { return new Date(d+'T00:00:00').toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); } catch(_){ return d; } };
-  return head + [...byDate].sort().map(([d,l]) => `<section class="box"><h3>${esc(fmt(d))}</h3><div class="scroller"><table class="ex"><thead><tr><th>เวลา</th><th>ชั้น</th><th>รหัสวิชา</th><th>รายวิชา</th><th>ห้องสอบ</th><th>หมายเหตุ</th></tr></thead><tbody>${l.sort((a,b)=>(a.time||'').localeCompare(b.time||'')).map(e=>`<tr><td>${esc(e.time||'')}</td><td>ม.${esc(e.level||'')}</td><td>${esc(e.code||'')}</td><td>${esc(e.name||SUBJ[e.code]||'')}</td><td>${esc(e.rooms||'')}</td><td>${esc(e.note||'')}</td></tr>`).join('')}</tbody></table></div></section>`).join('');
+  return head + [...byDate].sort().map(([d,l]) => `<section class="box"><h3>${esc(fmt(d))}</h3><div class="scroller"><table class="ex"><thead><tr><th>เวลา</th><th>ชั้น</th><th>รหัสวิชา</th><th>รายวิชา</th><th>ห้องสอบ</th><th>หมายเหตุ</th></tr></thead><tbody>${l.sort((a,b)=>(a.time||'').localeCompare(b.time||'')).map(e=>`<tr class="subj" style="--h:${e.code ? hueOf(e.code) : 'var(--h-is)'}"><td>${esc(e.time||'')}</td><td>ม.${esc(e.level||'')}</td><td class="code">${esc(e.code||'')}</td><td class="sn">${esc(e.name||SUBJ[e.code]||'')}</td><td>${esc(e.rooms||'')}</td><td>${esc(e.note||'')}</td></tr>`).join('')}</tbody></table></div></section>`).join('');
 }
 
 // ---- ส่งออกตารางเป็นภาพ / PDF ขนาด A4 (วาดลง canvas เอง ไม่พึ่งการจับภาพหน้าจอ)
