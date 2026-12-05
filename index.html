@@ -529,7 +529,7 @@ function viewExam(){
   if (!(DATA.exams||[]).length) return head + `<div class="box"><div class="empty"><b>ยังไม่มีตารางสอบของภาคเรียนนี้</b><br>ฝ่ายวิชาการจะประกาศตารางสอบกลางภาคและปลายภาคที่หน้านี้</div></div>`;
   const byDate = new Map(); ex.forEach(e => { if(!byDate.has(e.date)) byDate.set(e.date,[]); byDate.get(e.date).push(e); });
   const fmt = d => { try { return new Date(d+'T00:00:00').toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); } catch(_){ return d; } };
-  return head + [...byDate].sort().map(([d,l]) => `<section class="box"><h3>${esc(fmt(d))}</h3><div class="scroller"><table class="ex"><thead><tr><th>เวลา</th><th>ชั้น</th><th>รหัสวิชา</th><th>รายวิชา</th><th>ห้องสอบ</th><th>หมายเหตุ</th></tr></thead><tbody>${l.sort((a,b)=>(a.time||'').localeCompare(b.time||'')).map(e=>`<tr class="subj" style="--h:${e.code ? hueOf(e.code) : 'var(--h-is)'}"><td>${esc(e.time||'')}</td><td>ม.${esc(e.level||'')}</td><td class="code">${esc(e.code||'')}</td><td class="sn">${esc(e.name||SUBJ[e.code]||'')}</td><td>${esc(e.rooms||'')}</td><td>${esc(e.note||'')}</td></tr>`).join('')}</tbody></table></div></section>`).join('');
+  return head + exportBar() + [...byDate].sort().map(([d,l]) => `<section class="box"><h3>${esc(fmt(d))}</h3><div class="scroller"><table class="ex"><thead><tr><th>เวลา</th><th>ชั้น</th><th>รหัสวิชา</th><th>รายวิชา</th><th>ห้องสอบ</th><th>หมายเหตุ</th></tr></thead><tbody>${l.sort((a,b)=>(a.time||'').localeCompare(b.time||'')).map(e=>`<tr class="subj" style="--h:${e.code ? hueOf(e.code) : 'var(--h-is)'}"><td>${esc(e.time||'')}</td><td>ม.${esc(e.level||'')}</td><td class="code">${esc(e.code||'')}</td><td class="sn">${esc(e.name||SUBJ[e.code]||'')}</td><td>${esc(e.rooms||'')}</td><td>${esc(e.note||'')}</td></tr>`).join('')}</tbody></table></div></section>`).join('');
 }
 
 // ---- ส่งออกตารางเป็นภาพ / PDF ขนาด A4 (วาดลง canvas เอง ไม่พึ่งการจับภาพหน้าจอ)
@@ -704,9 +704,92 @@ function showExportSheet(blob, name, imgURL){
     try { await navigator.share({files:[file], title:name}); } catch(e){ if (e.name!=='AbortError') location.href=url; }
   });
 }
+// ---- ส่งออกตารางสอบ: A4 แนวตั้ง 1 หน้าต่อ 1 ระดับชั้น (ยาวเกินหน้าจะขึ้นหน้าใหม่)
+async function drawExamPages(){
+  await Promise.all([`400 12px ${FB}`,`600 12px ${FB}`,`700 24px ${FD}`,`600 13px ${FD}`].map(f=>document.fonts.load(f).catch(()=>{})));
+  const logo = await new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(null); im.src='logo.png'; });
+  const W=794, H=1123, K=2, M=40;
+  const INK='#14211E', MUTED='#5A6965', LINE='#C9D3CF', SUNK='#EEF2F0';
+  const all = (DATA.exams||[]).filter(e => !S.el || S.el==='ทั้งหมด' || e.level===S.el);
+  const levels = [...new Set(all.map(e=>e.level||''))].sort();
+  const fmt = d => { try { return new Date(d+'T00:00:00').toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); } catch(_){ return d; } };
+  const term = `ภาคเรียนที่ ${DATA.meta.term}/${DATA.meta.year}`;
+  const cols = [{k:'time',t:'เวลา',w:96},{k:'code',t:'รหัสวิชา',w:78},{k:'name',t:'รายวิชา',w:210},{k:'rooms',t:'ห้องสอบ',w:200},{k:'note',t:'หมายเหตุ',w:0}];
+  cols[4].w = W-2*M-cols.slice(0,4).reduce((a,c)=>a+c.w,0);
+  const pages=[];
+  let cv, ctx, y;
+  function newPage(lv, cont){
+    cv=document.createElement('canvas'); cv.width=W*K; cv.height=H*K; ctx=cv.getContext('2d'); ctx.scale(K,K);
+    ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,H);
+    let x0=M; if (logo){ const lh=58, lw=logo.width*lh/logo.height; ctx.drawImage(logo,M,24,lw,lh); x0=M+lw+14; }
+    ctx.fillStyle=MUTED; ctx.font=`500 13px ${FB}`; ctx.fillText((DATA.meta.school||'')+' · ตารางสอบ', x0, 40);
+    ctx.fillStyle='#16337F'; ctx.font=`700 24px ${FD}`; ctx.fillText(lv ? 'ชั้นมัธยมศึกษาปีที่ '+lv : 'ตารางสอบ', x0, 70);
+    if (cont){ const w=ctx.measureText(lv ? 'ชั้นมัธยมศึกษาปีที่ '+lv : 'ตารางสอบ').width; ctx.fillStyle=MUTED; ctx.font=`400 13px ${FB}`; ctx.fillText(' (ต่อ)', x0+w, 70); }
+    ctx.textAlign='right'; ctx.fillStyle=INK; ctx.font=`600 15px ${FD}`; ctx.fillText(term, W-M, 42);
+    ctx.fillStyle=MUTED; ctx.font=`400 11px ${FB}`;
+    ctx.fillText('พิมพ์เมื่อ '+new Date().toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'}), W-M, 60);
+    ctx.textAlign='left'; ctx.fillStyle='#E2B33C'; ctx.fillRect(M, 94, W-2*M, 3);
+    y=112; pages.push(cv);
+  }
+  function header(){
+    ctx.fillStyle=SUNK; ctx.fillRect(M,y,W-2*M,26); ctx.fillStyle=MUTED; ctx.font=`600 12px ${FB}`;
+    let x=M; cols.forEach(c=>{ ctx.fillText(c.t, x+8, y+17); x+=c.w; }); y+=30;
+  }
+  for (const lv of levels){
+    newPage(lv, false);
+    const ex = all.filter(e=>(e.level||'')===lv);
+    const byDate=new Map(); ex.forEach(e=>{ if(!byDate.has(e.date)) byDate.set(e.date,[]); byDate.get(e.date).push(e); });
+    for (const [d,l] of [...byDate].sort()){
+      if (y+36+30+40 > H-50) newPage(lv, true);
+      ctx.fillStyle='#16337F'; rrect(ctx,M,y,W-2*M,30,5); ctx.fill();
+      ctx.fillStyle='#fff'; ctx.font=`600 14px ${FD}`; ctx.fillText(fmt(d), M+12, y+20); y+=36;
+      header();
+      for (const e of l.sort((a,b)=>(a.time||'').localeCompare(b.time||''))){
+        const vals={time:e.time||'', code:e.code||'', name:e.name||SUBJ[e.code]||'', rooms:e.rooms||'', note:e.note||''};
+        ctx.font=`400 12px ${FB}`;
+        const lines={}; cols.forEach(c=>{ ctx.font = c.k==='name' ? `500 12.5px ${FB}` : c.k==='code' ? `600 12.5px ${FD}` : `400 12px ${FB}`; lines[c.k]=wrap(ctx, vals[c.k], c.w-14); });
+        const n=Math.max(1,...Object.values(lines).map(a=>a.length)), rh=12+n*16;
+        if (y+rh > H-50){ newPage(lv, true); header(); }
+        const hex = e.code ? hexOf(e.code) : '#475569';
+        ctx.fillStyle=mixHex(hex,.16); rrect(ctx,M,y,W-2*M,rh,5); ctx.fill();
+        ctx.fillStyle=mixHex(hex,.85,'#14211E'); ctx.fillRect(M,y+3,3.5,rh-6);
+        let x=M;
+        cols.forEach(c=>{
+          ctx.font = c.k==='name' ? `500 12.5px ${FB}` : c.k==='code' ? `600 12.5px ${FD}` : `400 12px ${FB}`;
+          ctx.fillStyle = c.k==='code' ? mixHex(hex,.72,'#14211E') : c.k==='note' ? MUTED : INK;
+          lines[c.k].forEach((t,i)=>ctx.fillText(t, x+8+(c.k==='time'?4:0), y+20+i*16)); x+=c.w; });
+        y+=rh+4;
+      }
+      y+=10;
+    }
+  }
+  pages.forEach((p,i)=>{ const c=p.getContext('2d'); c.save(); c.setTransform(K,0,0,K,0,0); c.fillStyle=MUTED; c.font=`400 10.5px ${FB}`; c.textAlign='center';
+    c.fillText(`ระบบตารางเรียน/ตารางสอบ · ${location.host}${location.pathname.replace(/index\.html$/,'')}${pages.length>1?` · หน้า ${i+1}/${pages.length}`:''}`, W/2, H-24); c.restore(); });
+  const tag = S.el && S.el!=='ทั้งหมด' ? 'ม.'+S.el : 'ทุกระดับ';
+  return {pages, file:`ตารางสอบ-${tag}-${DATA.meta.term}-${DATA.meta.year}`, W, H, K};
+}
+async function exportExam(kind, msg){
+  const {pages, file, W, H, K} = await drawExamPages();
+  if (!pages.length) { msg.textContent='ยังไม่มีตารางสอบ'; return; }
+  if (kind==='png'){
+    let cv = pages[0];
+    if (pages.length>1){ cv=document.createElement('canvas'); cv.width=W*K; cv.height=H*K*pages.length; const c=cv.getContext('2d'); pages.forEach((p,i)=>c.drawImage(p,0,H*K*i)); }
+    const b = await new Promise(r=>cv.toBlob(r,'image/png'));
+    if (IS_MOBILE) { showExportSheet(b, file+'.png', cv.toDataURL('image/jpeg', .9)); msg.textContent=''; }
+    else { saveBlob(b, file+'.png'); msg.textContent='บันทึกแล้ว'; }
+  } else {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    const pdf = new window.jspdf.jsPDF({orientation:'portrait', unit:'mm', format:'a4'});
+    let first='';
+    pages.forEach((p,i)=>{ if (i) pdf.addPage('a4','portrait'); const j=p.toDataURL('image/jpeg', .93); if(!i) first=j; pdf.addImage(j,'JPEG',0,0,210,297); });
+    if (IS_MOBILE) { showExportSheet(pdf.output('blob'), file+'.pdf', first); msg.textContent=''; }
+    else { pdf.save(file+'.pdf'); msg.textContent='บันทึกแล้ว'; }
+  }
+}
 async function doExport(kind, btn){
   const msg=document.getElementById('xmsg'); btn.disabled=true; msg.textContent='กำลังสร้างไฟล์…';
   try {
+    if (S.v==='e') return await exportExam(kind, msg);
     const {cv, file} = await drawSheet();
     if (kind==='png') {
       const b = await new Promise(r=>cv.toBlob(r, 'image/png'));
